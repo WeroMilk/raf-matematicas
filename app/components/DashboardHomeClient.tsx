@@ -64,9 +64,12 @@ interface Props {
   zonaForced?: number;
 }
 
-function filtrarZona(escuelas: EscuelaResumen[], zona: number | null) {
-  if (zona == null) return escuelas;
-  return escuelas.filter((e) => getZonaFromCct(e.cct) === zona);
+function filtrarZona(escuelas: EscuelaResumen[], zonas: number[]) {
+  if (zonas.length === 0) return escuelas;
+  return escuelas.filter((e) => {
+    const z = getZonaFromCct(e.cct);
+    return zonas.includes(z == null ? 0 : z);
+  });
 }
 
 export default function DashboardHomeClient({ data, cobertura, isSuper, zonaForced }: Props) {
@@ -76,21 +79,20 @@ export default function DashboardHomeClient({ data, cobertura, isSuper, zonaForc
     const parsed = parseModoVista(searchParams.get("eval"));
     return parsed === "comparar" ? "resultados" : parsed;
   })();
-  const zonaParam = searchParams.get("zona");
-  const zonaFromUrl = zonaParam && ZONAS_DISPONIBLES.includes(parseInt(zonaParam, 10)) ? parseInt(zonaParam, 10) : null;
-  const zonaSeleccionada = zonaForced ?? (isSuper ? zonaFromUrl : null);
+  const zonasUrl = searchParams.getAll("zona").map((z) => parseInt(z, 10)).filter((n) => ZONAS_DISPONIBLES.includes(n));
+  const zonasSeleccionadas = zonaForced != null ? [zonaForced] : isSuper ? zonasUrl : [];
 
-  const escuelas2025 = useMemo(() => filtrarZona(getEscuelasForEval(data, EVALUACION_DESPEGUE_2025), zonaSeleccionada), [data, zonaSeleccionada]);
-  const escuelas2026 = useMemo(() => filtrarZona(getEscuelasForEval(data, EVALUACION_ATERRIZAJE_2026), zonaSeleccionada), [data, zonaSeleccionada]);
+  const escuelas2025 = useMemo(() => filtrarZona(getEscuelasForEval(data, EVALUACION_DESPEGUE_2025), zonasSeleccionadas), [data, zonasSeleccionadas]);
+  const escuelas2026 = useMemo(() => filtrarZona(getEscuelasForEval(data, EVALUACION_ATERRIZAJE_2026), zonasSeleccionadas), [data, zonasSeleccionadas]);
 
   const escuelas = evalMode === "aterrizaje-2026" ? escuelas2026 : escuelas2025;
   const evalId = evalMode === "aterrizaje-2026" ? EVALUACION_ATERRIZAJE_2026 : EVALUACION_DESPEGUE_2025;
   const evalNombre = evalMode === "aterrizaje-2026" ? EVALUACIONES_META[EVALUACION_ATERRIZAJE_2026].nombre : EVALUACIONES_META[EVALUACION_DESPEGUE_2025].nombre;
 
-  const navHref = (path: string) => appendNavParams(path, { evalMode, zona: zonaSeleccionada });
-  const compararNavHref = (path: string) => appendNavParams(path, { evalMode: "comparar", zona: zonaSeleccionada });
+  const navHref = (path: string) => appendNavParams(path, { evalMode, zona: zonasSeleccionadas });
+  const compararNavHref = (path: string) => appendNavParams(path, { evalMode: "comparar", zona: zonasSeleccionadas });
   const inicioHref = navHref("/");
-  const resultadosInicioHref = appendNavParams("/", { evalMode: "resultados", zona: zonaSeleccionada });
+  const resultadosInicioHref = appendNavParams("/", { evalMode: "resultados", zona: zonasSeleccionadas });
 
   const totalAlumnos = escuelas.reduce((s, e) => s + e.totalEstudiantes, 0);
   const totalReq = escuelas.reduce((s, e) => s + e.requiereApoyo, 0);
@@ -125,8 +127,8 @@ export default function DashboardHomeClient({ data, cobertura, isSuper, zonaForc
             title={
               evalMode === "aterrizaje-2026"
                 ? "Sin datos de Aterrizaje 2027"
-                : zonaSeleccionada != null
-                  ? `Sin escuelas en la Zona ${zonaSeleccionada}`
+                : zonasSeleccionadas.length
+                  ? `Sin escuelas en ${zonasSeleccionadas.length === 1 ? `la Zona ${zonasSeleccionadas[0]}` : `${zonasSeleccionadas.length} zonas`}`
                   : "Sin datos cargados"
             }
             description={
@@ -178,7 +180,8 @@ export default function DashboardHomeClient({ data, cobertura, isSuper, zonaForc
                   <p className="text-sm font-semibold lg:text-base">
                     <span className="tabular-nums">{totalAlumnos.toLocaleString("es-MX")}</span> alumnos evaluados ·{" "}
                     <span className="tabular-nums">{escuelas.length}</span> escuelas · {evalNombre}
-                    {zonaSeleccionada != null && ` · Zona ${zonaSeleccionada}`}
+                    {zonasSeleccionadas.length === 1 && ` · Zona ${zonasSeleccionadas[0]}`}
+                    {zonasSeleccionadas.length > 1 && ` · ${zonasSeleccionadas.length} zonas`}
                   </p>
                 </section>
               </div>

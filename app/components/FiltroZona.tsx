@@ -57,23 +57,23 @@ export default function FiltroZona({ isSuper, className = "", compact = false }:
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
-  const zonaParam = searchParams.get("zona");
-  const value = zonaParam ? parseInt(zonaParam, 10) : null;
-  const isValid = value != null && ZONAS_DISPONIBLES.includes(value);
-  const selectedValue = isValid ? value : null;
-  const triggerLabel = triggerLabelFor(selectedValue);
+  const selected = searchParams
+    .getAll("zona")
+    .map((z) => parseInt(z, 10))
+    .filter((n) => ZONAS_DISPONIBLES.includes(n));
+  const triggerLabel =
+    selected.length === 0 ? "Zonas" : selected.length === 1 ? triggerLabelFor(selected[0]) : `${selected.length} zonas`;
 
   const handleChange = useCallback(
     (zona: number | null) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (zona != null) {
-        params.set("zona", String(zona));
-      } else {
-        params.delete("zona");
-      }
+      const actuales = params.getAll("zona").map((z) => parseInt(z, 10)).filter((n) => ZONAS_DISPONIBLES.includes(n));
+      params.delete("zona");
+      const next = zona == null ? [] : actuales.includes(zona) ? actuales.filter((z) => z !== zona) : [...actuales, zona];
+      for (const z of next) params.append("zona", String(z));
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname);
-      setOpen(false);
+      if (zona == null) setOpen(false);
     },
     [pathname, router, searchParams]
   );
@@ -122,7 +122,7 @@ export default function FiltroZona({ isSuper, className = "", compact = false }:
   const optionList = (
     <ul role="listbox" id={listId} aria-label="Filtrar por zona" className="m-0 list-none p-1.5">
       {OPTIONS.map((opt) => {
-        const isSelected = opt.value === selectedValue;
+        const isSelected = opt.value == null ? selected.length === 0 : selected.includes(opt.value);
         return (
           <li key={opt.value ?? "all"} role="presentation">
             <button

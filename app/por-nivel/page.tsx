@@ -20,7 +20,7 @@ const PARAM_TO_NIVEL: Record<string, NivelRAF> = {
 export default async function PorNivelPage({
   searchParams,
 }: {
-  searchParams: Promise<{ nivel?: string; grupo?: string; zona?: string; eval?: string; from?: string }>;
+  searchParams: Promise<{ nivel?: string; grupo?: string; zona?: string | string[]; eval?: string; from?: string }>;
 }) {
   const params = await searchParams;
   const evalMode = parseModoVista(params.eval ?? null);
@@ -28,22 +28,25 @@ export default async function PorNivelPage({
   const nivelParam = params.nivel ?? "";
   const nivelFiltro: NivelRAF | null = PARAM_TO_NIVEL[nivelParam] ?? null;
   const grupoParam = params.grupo ?? "";
-  const zonaParam = params.zona;
   const returnTo = params.from ? decodeURIComponent(params.from) : null;
 
   const cookieStore = await cookies();
   const session = await getSession(cookieStore.get("raf_session")?.value ?? null);
   const isSuper = session?.tipo === "super";
   const zonaForced = session?.tipo === "zona" ? session.zona : undefined;
-  const zonaNum = zonaForced ?? (isSuper && zonaParam && ZONAS_DISPONIBLES.includes(parseInt(zonaParam, 10))
-    ? parseInt(zonaParam, 10)
-    : null);
+  const zonas = zonaForced != null
+    ? [zonaForced]
+    : isSuper
+      ? (Array.isArray(params.zona) ? params.zona : params.zona ? [params.zona] : [])
+          .map((z) => parseInt(z, 10))
+          .filter((n) => ZONAS_DISPONIBLES.includes(n))
+      : [];
 
   let escuelas = getEscuelasSync(evalId);
   const buildAlumnosPorNivel = () => {
     if (evalMode === "comparar") {
       const cctsZona =
-        zonaNum != null ? new Set(getEscuelasSync(EVALUACION_DESPEGUE_2025).filter((e) => getZonaFromCct(e.cct) === zonaNum).map((e) => e.cct)) : undefined;
+        zonas.length ? new Set(getEscuelasSync(EVALUACION_DESPEGUE_2025).filter((e) => zonas.includes((getZonaFromCct(e.cct) ?? 0))).map((e) => e.cct)) : undefined;
       return {
         "REQUIERE APOYO": getAlumnosPorNivelComparativaSync("REQUIERE APOYO", cctsZona),
         "EN DESARROLLO": getAlumnosPorNivelComparativaSync("EN DESARROLLO", cctsZona),
@@ -71,8 +74,8 @@ export default async function PorNivelPage({
     };
   }
 
-  if (zonaNum != null) {
-    escuelas = escuelas.filter((e) => getZonaFromCct(e.cct) === zonaNum);
+  if (zonas.length) {
+    escuelas = escuelas.filter((e) => zonas.includes(getZonaFromCct(e.cct) ?? 0));
     const cctsZona = new Set(escuelas.map((e) => e.cct));
     if (evalMode !== "comparar") {
       for (const nivel of NIVELES_CON_EXAMEN) {
@@ -94,7 +97,7 @@ export default async function PorNivelPage({
   );
 
   const qsParts = [
-    zonaNum != null ? `zona=${zonaNum}` : "",
+    ...zonas.map((z) => `zona=${z}`),
     evalMode !== "despegue-2025" ? `eval=${evalMode}` : "",
   ].filter(Boolean);
   const qs = qsParts.length ? `?${qsParts.join("&")}` : "";

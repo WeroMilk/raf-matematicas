@@ -13,7 +13,7 @@ import { EVALUACION_ATERRIZAJE_2026, EVALUACION_DESPEGUE_2025, parseModoVista } 
 export default async function EscuelasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ zona?: string; eval?: string }>;
+  searchParams: Promise<{ zona?: string | string[]; eval?: string }>;
 }) {
   const params = await searchParams;
   const evalMode = parseModoVista(params.eval ?? null);
@@ -21,20 +21,24 @@ export default async function EscuelasPage({
   const session = await getSession(cookieStore.get("raf_session")?.value ?? null);
   const isSuper = session?.tipo === "super";
   const zonaForced = session?.tipo === "zona" ? session.zona : undefined;
-  const zonaParam = params.zona;
-  const zonaFromUrl =
-    zonaParam && ZONAS_DISPONIBLES.includes(parseInt(zonaParam, 10))
-      ? parseInt(zonaParam, 10)
-      : null;
-  const zonaNum = zonaForced ?? (isSuper ? zonaFromUrl : null);
+  const zonas = zonaForced != null
+    ? [zonaForced]
+    : isSuper
+      ? (Array.isArray(params.zona) ? params.zona : params.zona ? [params.zona] : [])
+          .map((z) => parseInt(z, 10))
+          .filter((n) => ZONAS_DISPONIBLES.includes(n))
+      : [];
 
   const evalId = evalMode === "aterrizaje-2026" ? EVALUACION_ATERRIZAJE_2026 : EVALUACION_DESPEGUE_2025;
   let escuelas = getEscuelasSync(evalId);
-  if (zonaNum != null) {
-    escuelas = escuelas.filter((e) => getZonaFromCct(e.cct) === zonaNum);
+  if (zonas.length) {
+    escuelas = escuelas.filter((e) => {
+      const z = getZonaFromCct(e.cct);
+      return zonas.includes(z == null ? 0 : z);
+    });
   }
 
-  const backQs = [zonaNum != null ? `zona=${zonaNum}` : "", evalMode !== "despegue-2025" ? `eval=${evalMode}` : ""].filter(Boolean).join("&");
+  const backQs = [...zonas.map((z) => `zona=${z}`), evalMode !== "despegue-2025" ? `eval=${evalMode}` : ""].filter(Boolean).join("&");
   const backHref = backQs ? `/?${backQs}` : "/";
 
   return (
@@ -50,7 +54,7 @@ export default async function EscuelasPage({
 
       {escuelas.length === 0 ? (
         <p className="text-xs text-foreground/60">
-          {zonaNum != null ? `No hay escuelas en la Zona ${zonaNum}.` : "No hay escuelas cargadas."}
+          {zonas.length ? "No hay escuelas en esa selección." : "No hay escuelas cargadas."}
         </p>
       ) : (
         <ScrollOnlyWhenNeeded className="min-h-0 flex-1 overflow-x-hidden">

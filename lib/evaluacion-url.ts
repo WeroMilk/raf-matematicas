@@ -22,10 +22,17 @@ export function appendEvalParam(href: string, evalMode: ModoVista): string {
 
 export function appendNavParams(
   href: string,
-  opts: { evalMode?: ModoVista; zona?: number | null; from?: string | null }
+  opts: { evalMode?: ModoVista; zona?: number | number[] | null; from?: string | null }
 ): string {
   let out = href;
-  if (opts.zona != null) {
+  if (Array.isArray(opts.zona)) {
+    const [path, existingQuery] = out.split("?");
+    const search = new URLSearchParams(existingQuery ?? "");
+    search.delete("zona");
+    for (const z of opts.zona) search.append("zona", String(z));
+    const qs = search.toString();
+    out = qs ? `${path}?${qs}` : path;
+  } else if (opts.zona != null) {
     out = appendQueryParams(out, { zona: opts.zona });
   }
   if (opts.evalMode && opts.evalMode !== "despegue-2025") {
